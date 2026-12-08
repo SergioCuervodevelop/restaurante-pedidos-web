@@ -1,0 +1,39 @@
+# Levanta el sistema completo: base de datos, API y frontend.
+# La API se construye directamente desde su repositorio de GitHub.
+services:
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: restaurante
+      POSTGRES_USER: restaurante
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-restaurante}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U restaurante -d restaurante"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: https://github.com/SergioCuervodevelop/restaurante-pedidos-api.git#main
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/restaurante
+      DB_USERNAME: restaurante
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-restaurante}
+
+  web:
+    build: .
+    depends_on:
+      - api
+    environment:
+      API_URL: http://api:8080
+    ports:
+      - "4200:80"
+
+volumes:
+  postgres_data:

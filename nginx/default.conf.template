@@ -1,0 +1,28 @@
+server {
+    listen 80;
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Las peticiones a /api se envían al backend (mismo origen: no hace falta CORS)
+    location /api/ {
+        proxy_pass ${API_URL};
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        # Para la API la petición viene del propio Nginx, no del navegador:
+        # sin el encabezado Origin no se aplica CORS (que rechazaría con 403 los POST/PATCH)
+        proxy_set_header Origin "";
+    }
+
+    # Rutas de Angular (/mesas, /cocina, ...): siempre se responde index.html
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # Los archivos compilados llevan hash en el nombre: se pueden guardar en caché
+    location ~* \.(js|css|woff2?|ico|png|svg)$ {
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+    }
+}
