@@ -1,0 +1,143 @@
+<header class="page-header">
+  <a routerLink="/mesas" class="back">← Mesas</a>
+  <h1>Mesa {{ tableNumber() }}</h1>
+  @if (order(); as current) {
+    <span class="status status-{{ current.status }}">{{ statusLabels[current.status] }}</span>
+  }
+</header>
+
+@if (error()) {
+  <p class="alert" role="alert">{{ error() }}</p>
+}
+
+@if (paidBill(); as paid) {
+  <section class="card success">
+    <h2>Cuenta cobrada</h2>
+    <p>Total recibido: <strong>{{ paid.total | cop }}</strong> (propina {{ paid.tip | cop }})</p>
+    <p>La mesa quedó libre.</p>
+    <a routerLink="/mesas" class="button">Volver a las mesas</a>
+  </section>
+} @else if (loading()) {
+  <p class="muted">Cargando...</p>
+} @else if (!order()) {
+  <section class="card empty">
+    <p>La mesa está libre.</p>
+    <button type="button" (click)="openOrder()" [disabled]="busy()">Abrir pedido</button>
+  </section>
+} @else if (order(); as current) {
+  <div class="layout">
+    <section class="card">
+      <h2>Pedido #{{ current.id }}</h2>
+
+      @if (current.items.length === 0) {
+        <p class="muted">Todavía no hay productos. Agrégalos desde la carta.</p>
+      } @else {
+        <table class="items">
+          <thead>
+            <tr><th>Producto</th><th class="num">Cant.</th><th class="num">Subtotal</th></tr>
+          </thead>
+          <tbody>
+            @for (item of current.items; track $index) {
+              <tr>
+                <td>
+                  {{ item.name }}
+                  @if (item.notes) { <small class="notes">{{ item.notes }}</small> }
+                </td>
+                <td class="num">{{ item.quantity }}</td>
+                <td class="num">{{ item.subtotal | cop }}</td>
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr><td colspan="2">Subtotal</td><td class="num">{{ current.subtotal | cop }}</td></tr>
+          </tfoot>
+        </table>
+      }
+
+      <div class="actions">
+        @switch (current.status) {
+          @case ('OPEN') {
+            <button type="button" (click)="sendToKitchen()" [disabled]="busy() || current.items.length === 0">
+              Enviar a cocina
+            </button>
+            <button type="button" class="danger" (click)="cancel()" [disabled]="busy()">Cancelar pedido</button>
+          }
+          @case ('IN_KITCHEN') {
+            <p class="muted">El pedido se está preparando.</p>
+            <button type="button" (click)="serve()" [disabled]="busy()">Marcar como servido</button>
+          }
+        }
+      </div>
+
+      @if (current.status === 'SERVED') {
+        <div class="bill">
+          <h3>Cuenta</h3>
+          <div class="bill-options">
+            <label>
+              Propina
+              <select [(ngModel)]="tipPercentage" (ngModelChange)="refreshBill()">
+                <option [ngValue]="0">Sin propina</option>
+                <option [ngValue]="10">10%</option>
+                <option [ngValue]="15">15%</option>
+                <option [ngValue]="20">20%</option>
+              </select>
+            </label>
+            <label>
+              Dividir entre
+              <input type="number" min="1" max="50" [(ngModel)]="splitBetween" (ngModelChange)="refreshBill()" />
+            </label>
+          </div>
+
+          @if (bill(); as b) {
+            <dl>
+              <dt>Subtotal</dt><dd>{{ b.subtotal | cop }}</dd>
+              <dt>Propina ({{ b.tipPercentage }}%)</dt><dd>{{ b.tip | cop }}</dd>
+              <dt class="total">Total</dt><dd class="total">{{ b.total | cop }}</dd>
+            </dl>
+            @if (b.splitBetween > 1) {
+              <p class="split">Cada persona paga:
+                @for (amount of b.amountPerPerson; track $index) {
+                  <span class="chip">{{ amount | cop }}</span>
+                }
+              </p>
+            }
+            <button type="button" class="pay" (click)="pay()" [disabled]="busy()">Cobrar {{ b.total | cop }}</button>
+          }
+        </div>
+      }
+    </section>
+
+    @if (current.status === 'OPEN') {
+      <section class="card menu">
+        <h2>Carta</h2>
+        @for (group of menuByCategory(); track group.label) {
+          <h3>{{ group.label }}</h3>
+          <ul>
+            @for (item of group.items; track item.id) {
+              <li class="menu-item">
+                <div class="menu-info">
+                  <span>{{ item.name }}</span>
+                  <span class="muted">{{ item.price | cop }}</span>
+                </div>
+                <div class="menu-controls">
+                  <input
+                    type="number" min="1" max="50" class="qty"
+                    [attr.aria-label]="'Cantidad de ' + item.name"
+                    [ngModel]="quantities[item.id] ?? 1"
+                    (ngModelChange)="quantities[item.id] = $event"
+                  />
+                  <input
+                    type="text" class="note" placeholder="Nota (opcional)"
+                    [attr.aria-label]="'Nota para ' + item.name"
+                    [(ngModel)]="notes[item.id]"
+                  />
+                  <button type="button" (click)="addItem(item)" [disabled]="busy()">Agregar</button>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    }
+  </div>
+}
